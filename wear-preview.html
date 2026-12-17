@@ -1,0 +1,818 @@
+<!doctype html>
+<html lang="fr">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Breathe · Wear OS</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101918;color:#f5ebd7;font:16px system-ui,sans-serif}
+main{max-width:1120px;margin:auto;padding:clamp(20px,5vw,68px)}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px}
+h1{font:clamp(38px,7vw,72px) Georgia,serif;margin:8px 0 24px;letter-spacing:-.04em}
+.controls{display:flex;gap:14px;flex-wrap:wrap;margin-bottom:32px}
+label{display:grid;gap:6px;color:#cebfa4;font-size:13px}
+select{font:inherit;color:#f5ebd7;background:#24332f;border:1px solid #53675b;border-radius:8px;padding:8px;max-width:100%}
+section{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:26px}
+figure{margin:0;text-align:center}canvas{width:100%;max-width:300px;aspect-ratio:1;border:5px solid #44534b;border-radius:50%;box-shadow:0 12px 30px #0006;display:block;margin:auto}
+figcaption{margin-top:13px;font:22px Georgia,serif}
+.watch{position:relative;max-width:300px;margin:auto}
+.tree-button{position:absolute;left:34%;top:61%;width:32%;height:30%;border:0;background:transparent;border-radius:20%;cursor:pointer;touch-action:manipulation}
+.diamond-button{position:absolute;left:64%;top:24%;width:21%;height:20%;border:0;background:transparent;border-radius:20%;cursor:pointer;touch-action:manipulation}
+.modes-button{position:absolute;left:30%;top:10%;width:34%;height:20%;border:0;background:transparent;border-radius:20%;cursor:pointer;touch-action:manipulation;display:flex;align-items:flex-end;justify-content:center;padding-bottom:3px;color:#fff4db;font:600 12px system-ui;text-shadow:0 1px 5px #080e13}
+.tree-button:focus-visible,.diamond-button:focus-visible,.modes-button:focus-visible{outline:2px solid #fff4db}
+dialog{width:min(90vw,340px);border:1px solid #788e79;border-radius:50%;aspect-ratio:1;padding:20px;background:#172b2a;color:#fff4db;text-align:center;overflow:hidden}
+dialog::backdrop{background:#080e13c9}
+#breath-backdrop,#calm-board,.mode-backdrop{position:absolute;inset:0;width:100%;height:100%;max-width:none;display:block;border:0;box-shadow:none}
+#breath-backdrop,.mode-backdrop{filter:brightness(.53);pointer-events:none}
+#calm-board{touch-action:none;cursor:crosshair}
+.calm-heading{position:absolute;top:8%;left:0;right:0;display:flex;justify-content:center;align-items:center;gap:6px;pointer-events:none;text-shadow:0 1px 5px #080e13}
+#calm-close{pointer-events:auto;background:#18272c99;border:1px solid #fff4db77;border-radius:50%;width:34px;height:34px;color:inherit;font-size:23px;cursor:pointer}
+.pop-sound{position:absolute;z-index:2;bottom:2%;left:50%;transform:translateX(-50%);width:44px;height:44px;padding:0;border:0;border-radius:50%;background:transparent;color:#fff;cursor:pointer}
+.pop-sound::before,.pop-sound::after{content:"";position:absolute;top:50%;pointer-events:none}
+.pop-sound::before{left:15px;width:10px;height:12px;transform:translateY(-50%);background:currentColor;clip-path:polygon(0 31%,34% 31%,88% 0,88% 100%,34% 69%,0 69%)}
+.pop-sound::after{left:25px;width:5px;height:8px;transform:translateY(-50%);border-right:1px solid currentColor;border-radius:50%}
+.pop-sound[aria-pressed="true"]::after{left:22px;width:11px;height:1px;transform:rotate(-47deg);border:0;border-radius:0;background:currentColor}
+.pop-sound:focus-visible{outline:2px solid #fff}
+#calm-reminder{position:absolute;left:14%;right:14%;bottom:16%;margin:0;padding:8px 10px;border:1px solid #fff4db55;border-radius:14px;background:#172b2ae8;color:#fff4db;font-size:clamp(11px,3.8vw,14px);line-height:1.25;pointer-events:none}
+.watch-panel{position:relative;height:100%;display:grid;align-content:center;justify-items:center;gap:7px}
+.watch-panel h2{font-size:clamp(14px,4vw,18px);margin:0}
+.watch-panel button{font:inherit;color:inherit;min-height:36px;border:1px solid #fff4db65;border-radius:20px;padding:4px 13px;background:#172b2ad9;cursor:pointer}
+.watch-panel .panel-close{background:transparent;border:0;font-size:23px;padding:0 6px}
+.watch-panel header{justify-content:center;gap:3px}
+#meditation-bubble{position:absolute;top:50%;left:50%;width:54px;height:54px;min-height:54px;border-radius:50%;background:radial-gradient(circle at 30% 23%,#fff9e8,var(--meditation-color) 45%,transparent 100%);transform:translate(-50%,-50%);animation:meditation-fall 3s ease-out both}
+@keyframes meditation-fall{from{transform:translate(-50%,-130%);opacity:.2}to{transform:translate(-50%,-50%);opacity:1}}
+@media(prefers-reduced-motion:reduce){#meditation-bubble{animation:none}}
+#meditation-message{max-width:76%;min-height:4.7em;margin:0;display:grid;place-items:center;line-height:1.2;text-shadow:0 1px 5px #080e13}
+[hidden]{display:none!important}
+.breathing{position:relative;height:100%;display:grid;grid-template-rows:auto 3.5em auto;place-items:center;align-content:center;gap:6px;text-shadow:0 1px 5px #080e13}
+.breath-heading{display:flex;align-items:center;justify-content:center;gap:5px;font-size:clamp(12px,4vw,16px)}
+#breath-phase{max-width:76%;align-self:center;line-height:1.2}
+.breath-orb{
+ position:relative;width:85px;height:85px;display:block;pointer-events:none;
+ filter:drop-shadow(0 0 11px #8bd1cb65);
+}
+.breath-orb::before,.breath-orb::after{content:"";position:absolute;inset:0;transform:rotate(-16deg)}
+.breath-orb::before{
+ clip-path:polygon(50% 24%,36% 11%,23% 8%,12% 13%,4% 25%,2% 40%,8% 55%,22% 72%,50% 96%,78% 72%,92% 55%,98% 40%,96% 25%,88% 13%,77% 8%,64% 11%);
+ background:
+  linear-gradient(143deg,transparent 35%,#d1fff477 35% 36%,transparent 36%),
+  conic-gradient(from 25deg at 50% 48%,var(--heart-mid) 0 63deg,var(--heart-deep) 63deg 148deg,var(--heart-mid) 148deg 202deg,var(--heart-deep) 202deg 248deg,var(--heart-light) 248deg 310deg,var(--heart-mid) 310deg);
+}
+.breath-orb::after{
+ background:#fff5da;
+ clip-path:polygon(10% 35%,14% 23%,23% 16%,34% 17%,24% 21%,17% 28%);
+}
+.breathing button{font:inherit;color:inherit;background:#253e3a;border:1px solid #788e79;border-radius:24px;padding:8px 18px;cursor:pointer}
+.breathing #breath-stop{width:44px;height:44px;padding:0;border:0;background:transparent;font-size:24px;line-height:1}
+.breathing #breath-hold{background:transparent;border:0;padding:16px;touch-action:none;user-select:none}
+</style>
+<main>
+<header><span>BREATHE · WEAR OS</span><select id="lang"><option value="fr">Français</option><option value="en">English</option><option value="ja">日本語</option><option value="es">Español</option><option value="pt">Português</option></select></header>
+<h1 id="title"></h1>
+<div class="controls"><label><span id="weatherLabel"></span><select id="weather"></select></label><label><span id="leafLabel"></span><select id="leaf"></select></label><label><span id="modeLabel"></span><select id="mode"></select></label></div>
+<section id="faces"></section>
+</main>
+<dialog id="breath" aria-labelledby="breath-title">
+ <canvas id="breath-backdrop" width="504" height="504" aria-hidden="true"></canvas>
+ <div class="breathing">
+  <div class="breath-heading">
+   <strong id="breath-title"></strong>
+   <form method="dialog"><button id="breath-stop" type="submit" aria-label="Fermer">×</button></form>
+  </div>
+  <div id="breath-phase" aria-live="polite"></div>
+  <button id="breath-hold" type="button" aria-describedby="breath-phase" autofocus><span id="breath-orb" class="breath-orb" aria-hidden="true"></span></button>
+ </div>
+ <button class="pop-sound" type="button" aria-pressed="false"></button>
+</dialog>
+<dialog id="calm-play" aria-labelledby="calm-title">
+ <canvas id="calm-board" width="504" height="504" tabindex="0" autofocus></canvas>
+ <p id="calm-reminder" role="status" hidden></p>
+ <div class="calm-heading">
+  <strong id="calm-title"></strong>
+  <form method="dialog"><button id="calm-close" type="submit" aria-label="Fermer">×</button></form>
+ </div>
+ <button class="pop-sound" type="button" aria-pressed="false"></button>
+</dialog>
+<dialog id="watch-modes" aria-labelledby="modes-title">
+ <canvas id="modes-backdrop" class="mode-backdrop" width="504" height="504" aria-hidden="true"></canvas>
+ <div class="watch-panel">
+  <header><h2 id="modes-title"></h2><form method="dialog"><button class="panel-close" type="submit">×</button></form></header>
+  <button id="mode-breath" type="button" autofocus></button>
+  <button id="mode-calm" type="button"></button>
+  <button id="mode-meditation" type="button"></button>
+  <select id="clock-style"></select>
+ </div>
+</dialog>
+<dialog id="watch-meditation" aria-labelledby="meditation-title">
+ <canvas id="meditation-backdrop" class="mode-backdrop" width="504" height="504" aria-hidden="true"></canvas>
+ <div class="watch-panel">
+  <header><h2 id="meditation-title"></h2><form method="dialog"><button class="panel-close" type="submit">×</button></form></header>
+  <p id="meditation-message" aria-live="polite"></p>
+  <button id="meditation-bubble" type="button"></button>
+ </div>
+ <button class="pop-sound" type="button" aria-pressed="false"></button>
+</dialog>
+<script src="src/localization.js"></script>
+<script src="src/calm.js"></script>
+<script src="src/meditation-affirmations.js"></script>
+<script>
+const translations = {
+fr:['Jardins fractals','Langue','Météo','Feuillage','Affichage',['Printemps','Été','Automne','Hiver'],['Selon la saison','Ciel clair','Pluie','Neige','Brume'],['Selon la saison','Sakura','Ginkgo','Érable','Pin'],['Jour','Nuit','Veille']],
+en:['Fractal gardens','Language','Weather','Foliage','Display',['Spring','Summer','Autumn','Winter'],['Seasonal','Clear sky','Rain','Snow','Mist'],['Seasonal','Cherry blossom','Ginkgo','Maple','Pine'],['Day','Night','Ambient']],
+ja:['フラクタル庭園','言語','天気','葉の種類','表示',['春','夏','秋','冬'],['季節に合わせる','晴れ','雨','雪','霧'],['季節に合わせる','桜','イチョウ','モミジ','松'],['昼','夜','アンビエント']],
+es:['Jardines fractales','Idioma','Tiempo','Follaje','Pantalla',['Primavera','Verano','Otoño','Invierno'],['Según la estación','Cielo despejado','Lluvia','Nieve','Niebla'],['Según la estación','Cerezo en flor','Ginkgo','Arce','Pino'],['Día','Noche','Ambiente']],
+pt:['Jardins fractais','Idioma','Tempo','Folhagem','Ecrã',['Primavera','Verão','Outono','Inverno'],['Conforme a estação','Céu limpo','Chuva','Neve','Neblina'],['Conforme a estação','Cerejeira em flor','Ginkgo','Bordo','Pinheiro'],['Dia','Noite','Ambiente']]
+};
+const seasons = [
+ {sky:['#2c2844','#a86d87'], leaves:['#ffd4df','#f18ab1','#d569a3'], weather:1},
+ {sky:['#0c343a','#499581'], leaves:['#b8e4a0','#67c991','#e6e9a1'], weather:2},
+ {sky:['#411e32','#af6040'], leaves:['#ffd176','#ed8562','#cb5164'], weather:4},
+ {sky:['#172845','#657b9b'], leaves:['#c0edef','#78babf','#99ccd5'], weather:3}
+];
+// Illustrated specimens in the garden atlas, ordered by season.
+const specimens = [
+ {cell:2, seam:[[.43,.81],[.47,.85],[.45,.89],[.49,.94]]},
+ {cell:4, seam:[[.39,.83],[.44,.86],[.42,.90],[.48,.95]]},
+ {cell:0, seam:[[.42,.82],[.46,.86],[.44,.90],[.49,.96]]},
+ {cell:1, seam:[[.41,.80],[.47,.84],[.45,.89],[.50,.95]]}
+];
+const treeAtlas = new Image();
+const get = id => document.getElementById(id);
+const breathLabels = {
+ fr:['Respiration guidée','Fermer'],
+ en:['Guided breathing','Close'],
+ ja:['呼吸ガイド','閉じる'],
+ es:['Respiración guiada','Cerrar'],
+ pt:['Respiração guiada','Fechar']
+};
+const breath=get('breath');
+const calmLabels={
+ fr:['Mode anti-stress','Éclate les bulles au toucher ou avec Espace'],
+ en:['Calm play','Pop bubbles by tapping or pressing Space'],
+ ja:['リラックスモード','タップまたはスペースキーで泡を割る'],
+ es:['Modo antiestrés','Estalla burbujas al tocar o pulsar Espacio'],
+ pt:['Modo antisstress','Estoura as bolhas ao tocar ou premir Espaço']
+};
+const calmDialog=get('calm-play');
+const watchLabels={
+ fr:['Modes','Méditation','Éclater la bulle'],
+ en:['Modes','Meditation','Pop the bubble'],
+ ja:['モード','瞑想','泡を割る'],
+ es:['Modos','Meditación','Estallar la burbuja'],
+ pt:['Modos','Meditação','Estourar a bolha']
+};
+const modesDialog=get('watch-modes');
+const clockStyleLabels={
+ fr:['Affichage de l’heure','Aiguilles · chiffres romains','Heure numérique'],
+ en:['Clock display','Hands · Roman numerals','Digital time'],
+ ja:['時刻表示','針・ローマ数字','デジタル時刻'],
+ es:['Formato de hora','Agujas · números romanos','Hora digital'],
+ pt:['Formato da hora','Ponteiros · algarismos romanos','Hora digital']
+};
+let clockStyle='roman';
+try{if(localStorage.getItem('breathe-watch-clock')==='digital')clockStyle='digital'}catch{}
+get('clock-style').addEventListener('change',event=>{
+ clockStyle=event.target.value;
+ try{localStorage.setItem('breathe-watch-clock',clockStyle)}catch{}
+ repaint(0);
+});
+const meditationDialog=get('watch-meditation');
+const meditationBubble=get('meditation-bubble');
+const popSoundLabels={
+ fr:'Couper le son des bulles',
+ en:'Mute bubble sounds',
+ ja:'泡の音を消す',
+ es:'Silenciar el sonido de las burbujas',
+ pt:'Silenciar o som das bolhas'
+};
+const breathSoundLabels={fr:'Couper le sifflement',en:'Mute the whistle',ja:'笛の音を消す',es:'Silenciar el silbido',pt:'Silenciar o assobio'};
+const popToggles=document.querySelectorAll('.pop-sound');
+let popMuted=false;
+let popContext;
+let lastPopSound=-Infinity;
+try{popMuted=localStorage.getItem('breathe-watch-pop-muted')==='true'}catch{}
+function updatePopToggles(){
+ for(const button of popToggles){
+  button.setAttribute('aria-pressed',String(popMuted));
+  button.setAttribute('aria-label',(button.closest('#breath')?breathSoundLabels:popSoundLabels)[get('lang').value]);
+ }
+}
+for(const button of popToggles)button.addEventListener('click',()=>{
+ popMuted=!popMuted;
+ if(breath.open && !popMuted)prepareBreathAudio();
+ if(popMuted)stopBreathTone();
+ try{localStorage.setItem('breathe-watch-pop-muted',String(popMuted))}catch{}
+ updatePopToggles();
+});
+async function playSoftPop(){
+ if(popMuted)return;
+ try{
+  const AudioContext=window.AudioContext||window.webkitAudioContext;
+  if(!AudioContext)return;
+  popContext??=new AudioContext();
+  if(popContext.state==='suspended')await popContext.resume();
+  if(popMuted || popContext.state!=='running')return;
+  const now=popContext.currentTime;
+  if(now-lastPopSound<.34)return;
+  lastPopSound=now;
+  for(const [delay,frequency,level] of [[0,94,.044],[.18,77,.026]]){
+   const start=now+delay;
+   const pulse=popContext.createOscillator();
+   const envelope=popContext.createGain();
+   pulse.type='sine';
+   pulse.frequency.setValueAtTime(frequency,start);
+   pulse.frequency.exponentialRampToValueAtTime(58,start+.14);
+   envelope.gain.setValueAtTime(.0001,start);
+   envelope.gain.linearRampToValueAtTime(level,start+.025);
+   envelope.gain.exponentialRampToValueAtTime(.0001,start+.16);
+   pulse.connect(envelope).connect(popContext.destination);
+   pulse.start(start);
+   pulse.stop(start+.17);
+   pulse.onended=()=>{pulse.disconnect();envelope.disconnect()};
+  }
+ }catch{}
+}
+let chosenSeason=0;
+let meditationTimeout;
+let previousThought;
+let openingThoughtIndex=0;
+const openingThoughts={
+ fr:['Rachetez votre temps. Gardez-en pour ce qui compte.','Reprenez le contrôle. Choisissez où va votre attention.','Accordez-vous un instant pour respirer, à votre rythme.'],
+ en:['Reclaim your time. Keep some for what matters.','Take back control. Choose where your attention goes.','Take a moment to breathe at your own pace.'],
+ ja:['自分の時間を取り戻し、大切なことに使いましょう。','主導権を取り戻し、何に意識を向けるか選びましょう。','少し時間をとって、自分のペースで呼吸しましょう。'],
+ es:['Recupera tu tiempo. Reserva un poco para lo que importa.','Retoma el control. Elige a qué prestas atención.','Tómate un momento para respirar a tu ritmo.'],
+ pt:['Recupera o teu tempo. Guarda um pouco para o que importa.','Retoma o controlo. Escolhe onde colocas a tua atenção.','Reserva um momento para respirar ao teu ritmo.']
+};
+function openModes(season){
+ chosenSeason=season;
+ const lang=get('lang').value;
+ get('modes-title').textContent=watchLabels[lang][0];
+ get('mode-breath').textContent=breathLabels[lang][0];
+ get('mode-calm').textContent=calmLabels[lang][0];
+ get('mode-meditation').textContent=watchLabels[lang][1];
+ const [clockLabel,romanLabel,digitalLabel]=clockStyleLabels[lang];
+ const style=get('clock-style');
+ style.setAttribute('aria-label',clockLabel);
+ style.replaceChildren(new Option(romanLabel,'roman'),new Option(digitalLabel,'digital'));
+ style.value=clockStyle;
+ modesDialog.querySelector('.panel-close').setAttribute('aria-label',breathLabels[lang][1]);
+ draw({ctx:get('modes-backdrop').getContext('2d')},season,0,true);
+ modesDialog.showModal();
+}
+for(const [id,open] of [['mode-breath',startBreathing],['mode-calm',startCalmPlay],['mode-meditation',openMeditation]]){
+ get(id).addEventListener('click',()=>{
+  modesDialog.close();
+  open(chosenSeason);
+ });
+}
+function openMeditation(season){
+ const lang=get('lang').value;
+ openingThoughtIndex=0;
+ const [,title,pop]=watchLabels[lang];
+ get('meditation-title').textContent=title;
+ meditationBubble.setAttribute('aria-label',pop);
+ meditationDialog.querySelector('.panel-close').setAttribute('aria-label',breathLabels[lang][1]);
+ meditationBubble.style.setProperty('--meditation-color',seasons[season].leaves[1]);
+ draw({ctx:get('meditation-backdrop').getContext('2d')},season,0,true);
+ meditationDialog.showModal();
+ queueThought();
+}
+function queueThought(){
+ if(!meditationDialog.open)return;
+ get('meditation-message').textContent='';
+ meditationBubble.hidden=false;
+ meditationBubble.focus();
+}
+function revealThought(){
+ if(!meditationDialog.open || meditationBubble.hidden)return;
+ void playSoftPop();
+ clearTimeout(meditationTimeout);
+ const lang=get('lang').value;
+ const opening=openingThoughts[lang];
+ if(openingThoughtIndex<opening.length){
+  previousThought=opening[openingThoughtIndex++];
+ }else{
+  const thoughts=MEDITATION_AFFIRMATIONS.map((text,index)=>MEDITATION_AFFIRMATION_TRANSLATIONS[index]?.[lang]??text);
+  const choices=thoughts.filter(text=>text.length<=85 && text!==previousThought);
+  previousThought=choices[Math.floor(Math.random()*choices.length)];
+ }
+ meditationBubble.hidden=true;
+ get('meditation-message').textContent=previousThought;
+ meditationTimeout=setTimeout(queueThought,5000);
+}
+meditationBubble.addEventListener('click',revealThought);
+meditationDialog.addEventListener('close',()=>clearTimeout(meditationTimeout));
+const board=get('calm-board');
+const calmReminder=get('calm-reminder');
+const calmReminders={
+ fr:'Prends ton temps. Rien ne presse. Relâche la tension et respire doucement.',
+ en:'Take your time. There’s no rush. Let go of tension and breathe gently.',
+ ja:'ゆっくりで大丈夫。急がず、力を抜いて、穏やかに呼吸して。',
+ es:'Tómate tu tiempo. No hay prisa. Suelta la tensión y respira con calma.',
+ pt:'Vai ao teu ritmo. Não há pressa. Solta a tensão e respira com calma.'
+};
+let calmFrame;
+let calmBubbles=[];
+let calmBursts=[];
+let recentPops=[];
+let lastReminder=-Infinity;
+let reminderTimer;
+function popCalmBubble(bubble){
+ if(!bubble)return;
+ void playSoftPop();
+ calmBubbles=calmBubbles.filter(candidate=>candidate!==bubble);
+ calmBursts.push({...bubble,age:0});
+ const now=performance.now();
+ recentPops=recentPops.filter(time=>now-time<=2500);
+ recentPops.push(now);
+ if(recentPops.length>=3 && now-lastReminder>=12000){
+  lastReminder=now;
+  calmReminder.hidden=false;
+  calmReminder.textContent=calmReminders[get('lang').value];
+  reminderTimer=setTimeout(()=>{calmReminder.hidden=true;calmReminder.textContent=''},5000);
+ }
+}
+function hitCalmBubble(event){
+ const rect=board.getBoundingClientRect();
+ const x=(event.clientX-rect.left)*board.width/rect.width;
+ const y=(event.clientY-rect.top)*board.height/rect.height;
+ popCalmBubble(calmBubbles.findLast(bubble=>Math.hypot(x-bubble.x,y-bubble.y)<=bubble.radius+8));
+}
+board.addEventListener('pointerdown',event=>{
+ if(event.button!==0)return;
+ board.setPointerCapture(event.pointerId);
+ hitCalmBubble(event);
+});
+board.addEventListener('pointermove',event=>{
+ if(board.hasPointerCapture(event.pointerId))hitCalmBubble(event);
+});
+board.addEventListener('keydown',event=>{
+ if(event.code!=='Space')return;
+ event.preventDefault();
+ if(!event.repeat)popCalmBubble(calmBubbles.at(0));
+});
+calmDialog.addEventListener('close',()=>{
+ cancelAnimationFrame(calmFrame);
+ clearTimeout(reminderTimer);
+});
+function startCalmPlay(season){
+ const lang=get('lang').value;
+ const [title,instructions]=calmLabels[lang];
+ get('calm-title').textContent=title;
+ get('calm-close').setAttribute('aria-label',breathLabels[lang][1]);
+ board.setAttribute('aria-label',instructions);
+ const ctx=board.getContext('2d');
+ const palette=seasons[season].leaves;
+ calmBubbles=[];
+ calmBursts=[];
+ recentPops=[];
+ lastReminder=-Infinity;
+ calmReminder.hidden=true;
+ calmReminder.textContent='';
+ let last=performance.now();
+ let spawnIn=0;
+ calmDialog.showModal();
+ function tick(now){
+  if(!calmDialog.open)return;
+  const delta=Math.min(40,now-last);
+  last=now;
+  spawnIn-=delta;
+  if(spawnIn<=0){
+   calmBubbles.push({x:117+Math.random()*270,y:91,radius:20+Math.random()*10,
+    speed:36+Math.random()*19,color:palette[Math.floor(Math.random()*palette.length)]});
+   spawnIn=850+Math.random()*550;
+  }
+  draw({ctx},season,reducedMotion.matches?0:now,true);
+  ctx.fillStyle='#11172155';
+  ctx.fillRect(0,0,504,504);
+  for(const bubble of calmBubbles){
+   bubble.y+=bubble.speed*delta/1000;
+   const {x,y,radius,color}=bubble;
+   const glaze=ctx.createRadialGradient(x-radius*.3,y-radius*.35,0,x,y,radius);
+   glaze.addColorStop(0,'#fff9eccc');
+   glaze.addColorStop(.34,color+'bd');
+   glaze.addColorStop(1,color+'43');
+   ctx.beginPath();ctx.arc(x,y,radius,0,Math.PI*2);
+   ctx.fillStyle=glaze;ctx.fill();ctx.strokeStyle=color;ctx.lineWidth=2;ctx.stroke();
+  }
+  calmBubbles=calmBubbles.filter(bubble=>bubble.y-bubble.radius<504);
+  for(const burst of calmBursts){
+   burst.age+=delta;
+   const progress=Math.min(1,burst.age/380);
+   ctx.globalAlpha=1-progress;
+   ctx.fillStyle=burst.color;
+   for(let i=0;i<8;i++){
+    const angle=i*Math.PI/4;
+    const distance=burst.radius*(.7+progress*1.35);
+    ctx.beginPath();
+    ctx.arc(burst.x+Math.cos(angle)*distance,burst.y+Math.sin(angle)*distance,3*(1-progress),0,Math.PI*2);
+    ctx.fill();
+   }
+  }
+  ctx.globalAlpha=1;
+  calmBursts=calmBursts.filter(burst=>burst.age<380);
+  calmFrame=requestAnimationFrame(tick);
+ }
+ calmFrame=requestAnimationFrame(tick);
+}
+const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
+let breathFrame;
+let guide;
+let heldPointer;
+const hold=get('breath-hold');
+let breathTone;
+function prepareBreathAudio(){
+ if(popMuted)return;
+ try{
+  const AudioContext=window.AudioContext||window.webkitAudioContext;
+  if(!AudioContext)return;
+  popContext??=new AudioContext();
+  if(popContext.state==='suspended')void popContext.resume().catch(()=>{});
+ }catch{}
+}
+function stopBreathTone(){
+ if(breathTone){breathTone.stop();breathTone=undefined;}
+}
+function playBreathCue(exhaling){
+ stopBreathTone();
+ if(popMuted || popContext?.state!=='running')return;
+ const now=popContext.currentTime;
+ const gain=popContext.createGain();
+ gain.connect(popContext.destination);
+ gain.gain.setValueAtTime(.0001,now);
+ let source;
+ let filter;
+ if(exhaling){
+  source=popContext.createBufferSource();
+  const buffer=popContext.createBuffer(1,popContext.sampleRate*2,popContext.sampleRate);
+  const samples=buffer.getChannelData(0);
+  for(let i=0;i<samples.length;i++)samples[i]=Math.random()*2-1;
+  source.buffer=buffer;
+  source.loop=true;
+  filter=popContext.createBiquadFilter();
+  filter.type='bandpass';
+  filter.frequency.setValueAtTime(680,now);
+  filter.frequency.exponentialRampToValueAtTime(340,now+5.8);
+  filter.Q.value=1.1;
+  source.connect(filter).connect(gain);
+  gain.gain.linearRampToValueAtTime(.036,now+.22);
+  gain.gain.exponentialRampToValueAtTime(.0001,now+5.95);
+ }else{
+  source=popContext.createOscillator();
+  source.frequency.setValueAtTime(425,now);
+  source.frequency.setValueAtTime(465,now+.24);
+  source.frequency.setValueAtTime(495,now+.48);
+  source.connect(gain);
+  for(const offset of [0,.24,.48]){
+   gain.gain.linearRampToValueAtTime(.015,now+offset+.05);
+   if(offset<.48)gain.gain.exponentialRampToValueAtTime(.0001,now+offset+.20);
+  }
+  gain.gain.exponentialRampToValueAtTime(.0001,now+3.99);
+ }
+ breathTone=source;
+ source.onended=()=>{
+  source.disconnect();filter?.disconnect();gain.disconnect();
+  if(breathTone===source)breathTone=undefined;
+ };
+ source.start(now);
+ source.stop(now+(exhaling?6:4));
+}
+hold.addEventListener('pointerdown',event=>{
+ if(!guide || event.button!==0 || heldPointer!==undefined)return;
+ heldPointer=event.pointerId;
+ hold.setPointerCapture(heldPointer);
+ guide.press();
+});
+function releasePointer(event){
+ if(event.pointerId!==heldPointer)return;
+ heldPointer=undefined;
+ guide?.release();
+}
+for(const name of ['pointerup','pointercancel','lostpointercapture'])hold.addEventListener(name,releasePointer);
+function breathKey(event,pressing){
+ if(event.key!==' ' && event.key!=='Enter')return;
+ event.preventDefault();
+ if(pressing && !event.repeat)guide?.press();
+ if(!pressing)guide?.release();
+}
+hold.addEventListener('keydown',event=>breathKey(event,true));
+hold.addEventListener('keyup',event=>breathKey(event,false));
+hold.addEventListener('blur',()=>guide?.release());
+function startBreathing(season){
+ const orb=get('breath-orb');
+ prepareBreathAudio();
+ const [light,mid,deep]=seasons[season].leaves;
+ orb.style.setProperty('--heart-light',light+'ed');
+ orb.style.setProperty('--heart-mid',mid+'db');
+ orb.style.setProperty('--heart-deep',deep+'c9');
+ const [title,closeLabel]=breathLabels[get('lang').value];
+ guide=createBreathingGuide();
+ get('breath-title').textContent=title;
+ get('breath-stop').setAttribute('aria-label',closeLabel);
+ hold.setAttribute('aria-label',GameLanguage.text('pressInhale'));
+ get('breath-phase').textContent=GameLanguage.text('pressInhale');
+ orb.style.transform=reducedMotion.matches?'none':'scale(.85)';
+ const backdrop={ctx:get('breath-backdrop').getContext('2d')};
+ let lastBackdrop=performance.now();
+ draw(backdrop,season,reducedMotion.matches?0:lastBackdrop,true);
+ breath.showModal();
+ let previousPhase;
+ function tick(now){
+  if(!breath.open)return;
+  if(!reducedMotion.matches && now-lastBackdrop>=65){
+   draw(backdrop,season,now,true);
+   lastBackdrop=now;
+  }
+  const {label,scale}=guide.updateBreathing();
+  if(previousPhase!==label){
+   if(label==='keepInhaling')playBreathCue(false);
+   else if(label==='relaxExhale')playBreathCue(true);
+   else stopBreathTone();
+  }
+  previousPhase=label;
+  const phase=GameLanguage.text(label);
+  if(get('breath-phase').textContent!==phase)get('breath-phase').textContent=phase;
+  orb.style.transform=reducedMotion.matches?'none':'scale('+scale+')';
+  breathFrame=requestAnimationFrame(tick);
+ }
+ breathFrame=requestAnimationFrame(tick);
+}
+breath.addEventListener('close',()=>{
+ stopBreathTone();
+ cancelAnimationFrame(breathFrame);
+ guide=undefined;
+ heldPointer=undefined;
+});
+const faces = seasons.map((_,season) => {
+ const figure = document.createElement('figure');
+ const watch = document.createElement('div');
+ watch.className='watch';
+ const canvas = document.createElement('canvas');
+ canvas.width = canvas.height = 504;
+ const button=document.createElement('button');
+ button.type='button';
+ button.className='tree-button';
+ button.addEventListener('click',()=>startBreathing(season));
+ const caption = document.createElement('figcaption');
+ const diamond=document.createElement('button');
+ diamond.type='button';
+ diamond.className='diamond-button';
+ diamond.addEventListener('click',()=>startCalmPlay(season));
+ const modes=document.createElement('button');
+ modes.type='button';
+ modes.className='modes-button';
+ modes.addEventListener('click',()=>openModes(season));
+ watch.append(canvas,button,diamond,modes);
+ figure.append(watch,caption);
+ get('faces').append(figure);
+ return {canvas,button,diamond,modes,caption,ctx:canvas.getContext('2d')};
+});
+function options(id, labels) {
+ const input = get(id);
+ const previous = input.selectedIndex;
+ input.replaceChildren(...labels.map((label,i)=>new Option(label,i)));
+ input.selectedIndex = Math.max(0,previous);
+}
+function translate() {
+ const lang = get('lang').value;
+ const [title,language,weather,leaf,mode,names,weathers,leaves,modes] = translations[lang];
+ document.documentElement.lang = lang;
+ updatePopToggles();
+ get('title').textContent = title;
+ get('lang').setAttribute('aria-label',language);
+ get('weatherLabel').textContent = weather;
+ get('leafLabel').textContent = leaf;
+ get('modeLabel').textContent = mode;
+ options('weather',weathers);
+ options('leaf',leaves);
+ options('mode',modes);
+ faces.forEach(({canvas,button,diamond,modes,caption},i)=>{
+  caption.textContent = names[i];
+  button.setAttribute('aria-label',breathLabels[lang][0]+' · '+names[i]);
+  diamond.setAttribute('aria-label',calmLabels[lang][0]+' · '+names[i]);
+  modes.setAttribute('aria-label',watchLabels[lang][0]+' · '+names[i]);
+  modes.textContent=watchLabels[lang][0];
+  canvas.setAttribute('role','img');
+  canvas.setAttribute('aria-label',names[i]+' · '+title);
+ });
+}
+function polygon(ctx, points, color) {
+ ctx.beginPath();
+ points.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));
+ ctx.closePath();
+ ctx.fillStyle=color;
+ ctx.fill();
+}
+function leaf(ctx,x,y,r,angle,kind,color) {
+ ctx.save();
+ ctx.translate(x,y);
+ ctx.rotate(angle);
+ ctx.scale(r,r);
+ if (kind===0) {
+  for(let i=0;i<5;i++){
+   ctx.rotate(2*Math.PI/5);
+   polygon(ctx,[[0,0],[-.46,-.53],[-.38,-.88],[-.12,-1],[0,-.8],[.12,-1],[.38,-.88],[.46,-.53]],color);
+  }
+  polygon(ctx,[[0,-.18],[.18,0],[0,.18],[-.18,0]],'#fff0d9');
+ } else {
+  const shapes = [
+   [],
+   [[0,.5],[-1,-.28],[-.86,-.57],[-.5,-.83],[-.12,-.91],[0,-.74],[.12,-.91],[.5,-.83],[.86,-.57],[1,-.28]],
+   [[0,.66],[-.83,.24],[-.65,.03],[-1,-.55],[-.38,-.35],[-.3,-.6],[-.18,-.54],[0,-1.15],[.18,-.54],[.3,-.6],[.38,-.35],[1,-.55],[.65,.03],[.83,.24]],
+   [[0,.52],[-.82,-.24],[-.28,-.05],[-.53,-.83],[-.12,-.32],[0,-1.16],[.12,-.32],[.53,-.83],[.28,-.05],[.82,-.24]]
+  ];
+  polygon(ctx,shapes[kind],color);
+  ctx.strokeStyle='#fff7d366';
+  ctx.lineWidth=.07;
+  ctx.beginPath();ctx.moveTo(0,.5);ctx.lineTo(0,-.62);ctx.stroke();
+ }
+ ctx.restore();
+}
+function drawSpecimen(ctx,kind,center,base,height){
+ if(!treeAtlas.naturalWidth)return;
+ const {cell,seam}=specimens[kind];
+ const cellWidth=treeAtlas.naturalWidth/4,cellHeight=treeAtlas.naturalHeight/2;
+ const sourceX=(cell%4)*cellWidth+2,sourceY=Math.floor(cell/4)*cellHeight+2;
+ const sourceWidth=cellWidth-4,sourceHeight=cellHeight-4;
+ const width=height*cellWidth/cellHeight;
+ const x=center-width/2,y=base-height;
+ ctx.drawImage(treeAtlas,sourceX,sourceY,sourceWidth,sourceHeight,x,y,width,height);
+ ctx.save();
+ ctx.lineCap='round';
+ ctx.lineJoin='round';
+ ctx.strokeStyle='#7b502c';
+ ctx.lineWidth=height*.018;
+ ctx.beginPath();
+ seam.forEach(([px,py],i)=>i?ctx.lineTo(x+px*width,y+py*height):ctx.moveTo(x+px*width,y+py*height));
+ ctx.stroke();
+ ctx.strokeStyle='#f8d78b';
+ ctx.lineWidth=height*.008;
+ ctx.stroke();
+ ctx.restore();
+}
+function draw({ctx},index,time,forBreathing=false) {
+ const season=seasons[index];
+ const mode=Number(get('mode').value);
+ const selectedWeather=Number(get('weather').value);
+ const weather=selectedWeather||season.weather;
+ const kind=get('leaf').selectedIndex ? get('leaf').selectedIndex-1 : index;
+ let seed=163+index*47;
+ const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
+ ctx.save();ctx.scale(1.2,1.2);
+ ctx.fillStyle='#080e13';ctx.fillRect(0,0,420,420);
+ const sky=ctx.createLinearGradient(0,0,0,420);
+ sky.addColorStop(0,mode===1?'#11162d':season.sky[0]);
+ sky.addColorStop(1,mode===1?'#37334c':season.sky[1]);
+ if(mode!==2){
+  ctx.fillStyle=sky;ctx.fillRect(0,0,420,420);
+  polygon(ctx,[[0,164],[116,107],[312,258],[420,218],[420,286],[250,305],[0,212]],season.leaves[2]+'55');
+  polygon(ctx,[[0,226],[118,160],[204,208],[95,244],[0,310]],'#fcddae28');
+  ctx.save();
+  ctx.translate(214,221);
+  ctx.rotate(-.27);
+  ctx.strokeStyle='#fff0d66b';ctx.lineWidth=1;
+  for(let r=52;r<150;r+=12){
+   ctx.beginPath();
+   ctx.ellipse(0,0,r,r*.44,0,.16,Math.PI*1.65);
+   ctx.stroke();
+  }
+  ctx.restore();
+  const ink=mode===1?'#e0e5f7':'#ffe6b5';
+  polygon(ctx,[[278,148],[312,113],[343,147],[310,179]],'#211a2d');
+  polygon(ctx,[[280,142],[311,111],[340,141],[310,172]],ink);
+  polygon(ctx,[[280,142],[340,141],[310,172]],season.leaves[1]);
+  // Halftone dots fade along the diagonal, like ink on a manga panel.
+  ctx.fillStyle='#ffebd46b';
+  for(let row=0;row<12;row++){
+   for(let col=0;col<13-row;col++){
+    ctx.beginPath();
+    ctx.arc(31+col*8+row*4,145+row*8,2.1-row*.14,0,Math.PI*2);
+    ctx.fill();
+   }
+  }
+  for(const [x,y,r] of [[121,255,12],[272,271,10],[348,185,13],[156,140,8],[77,220,6]]){
+   polygon(ctx,[[x,y-r],[x+2,y-2],[x+r*.62,y],[x+2,y+2],[x,y+r],[x-2,y+2],[x-r*.62,y],[x-2,y-2]],ink);
+  }
+  for(let layer=0;layer<3;layer++){
+   const points=[[0,420],[0,310+layer*25]];
+   for(let x=0;x<=420;x+=35) points.push([x,278+layer*36+rand()*39]);
+   points.push([420,420]);
+   polygon(ctx,points,['#202a4666','#192e43aa','#142529'][layer]);
+  }
+ }
+ for(let tick=0;tick<60;tick++){
+  const a=tick*Math.PI/30;
+  if(mode===2&&tick%5)continue;
+  ctx.strokeStyle=tick%5?'#fff5d54d':'#fff5d5bf';
+  const inner=tick%5?192:186;
+  ctx.beginPath();ctx.moveTo(210+Math.sin(a)*inner,210+Math.cos(a)*inner);
+  ctx.lineTo(210+Math.sin(a)*197,210+Math.cos(a)*197);ctx.stroke();
+ }
+ if(mode!==2){
+  if(!forBreathing)drawSpecimen(ctx,kind,210,374,108);
+  if(weather===4){
+   for(let i=0;i<4;i++){
+    const y=170+i*43+Math.sin(time*.0003+i)*8;
+    const haze=ctx.createLinearGradient(0,y-18,0,y+18);
+    haze.addColorStop(0,'#e1e9f100');haze.addColorStop(.5,'#e1e9f129');haze.addColorStop(1,'#e1e9f100');
+    ctx.fillStyle=haze;ctx.fillRect(0,y-18,420,36);
+   }
+  } else {
+   const count=weather===1?10:48;
+   for(let i=0;i<count;i++){
+    const x=rand()*420,base=rand()*420;
+    const y=(base+time*(weather===2?.18:.026))%420;
+    const dx=Math.sin(time*.001+i)*12;
+    if(weather===2){
+     ctx.strokeStyle='#d2ebff70';ctx.lineWidth=1;
+     ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x-6,y+19);ctx.stroke();
+    } else if(weather===3){
+     const r=1+rand()*2.2;
+     polygon(ctx,[[x+dx,y-r],[x+dx+r,y],[x+dx,y+r],[x+dx-r,y]],'#f1f8ffc0');
+    } else leaf(ctx,x+dx,y,3.8,Math.sin(i+time*.001),kind,season.leaves[i%3]);
+   }
+  }
+ }
+ if(forBreathing){
+  ctx.restore();
+  return;
+ }
+ const date=new Date();
+ ctx.fillStyle='#fff4db';ctx.textAlign='center';ctx.textBaseline='middle';
+ ctx.shadowColor='#080a15';ctx.shadowBlur=mode===2?0:5;
+ if(clockStyle==='roman'){
+ const numerals=['XII','I','II','III','IV','V','VI','VII','VIII','IX','X','XI'];
+ const glyphs={
+  I:[[[0,-6],[0,6]]],
+  V:[[[-3.4,-6],[0,6],[3.4,-6]]],
+  X:[[[-3.4,-6],[3.4,6]],[[3.4,-6],[-3.4,6]]]
+ };
+ numerals.forEach((numeral,i)=>{
+  const angle=i*Math.PI/6;
+  const y=210-Math.cos(angle)*169;
+  const numeralScale=i%3===0?1.65:1.45;
+  const horizontalScale=numeralScale*.82;
+  const spacing=8.5*horizontalScale;
+  let x=210+Math.sin(angle)*169-(numeral.length-1)*spacing/2;
+  ctx.strokeStyle=i%3===0?'#fff4db':'#fff4dbec';
+  ctx.lineWidth=i%3===0?3.5:2.9;
+  ctx.lineCap='round';
+  ctx.lineJoin='round';
+  ctx.beginPath();
+  for(const glyph of numeral){
+   for(const line of glyphs[glyph]){
+    line.forEach(([dx,dy],point)=>{
+     const px=x+dx*horizontalScale,py=y+dy*numeralScale;
+     if(point)ctx.lineTo(px,py);
+     else ctx.moveTo(px,py);
+    });
+   }
+   x+=spacing;
+  }
+  ctx.stroke();
+ });
+ const minutes=date.getMinutes()+date.getSeconds()/60;
+ const hours=date.getHours()%12+minutes/60;
+ for(const [angle,length,width,color] of [
+  [hours*Math.PI/6,61,6,'#fff4db'],
+  [minutes*Math.PI/30,93,3,'#f8d78b']
+ ]){
+  ctx.strokeStyle=color;
+  ctx.lineWidth=width;
+  ctx.lineCap='round';
+  ctx.beginPath();
+  ctx.moveTo(210,210);
+  ctx.lineTo(210+Math.sin(angle)*length,210-Math.cos(angle)*length);
+  ctx.stroke();
+ }
+ ctx.fillStyle='#f8d78b';
+ ctx.beginPath();ctx.arc(210,210,5,0,Math.PI*2);ctx.fill();
+ }
+ const digitalTime=new Intl.DateTimeFormat(get('lang').value,{
+  hour:'2-digit',minute:'2-digit',hourCycle:'h23'
+ }).format(date);
+ ctx.fillStyle='#fff4db';
+ ctx.font=clockStyle==='roman'?'600 19px system-ui':'600 48px system-ui';
+ ctx.fillText(digitalTime,210,clockStyle==='roman'?77:mode===2?210:79);
+ ctx.restore();
+}
+translate();
+const repaint = time => faces.forEach((face,i)=>draw(face,i,time));
+get('lang').addEventListener('change',()=>{translate();repaint(0)});
+for(const id of ['weather','leaf','mode'])get(id).addEventListener('change',()=>{
+ faces.forEach(({button,diamond,modes})=>{button.hidden=diamond.hidden=modes.hidden=get('mode').selectedIndex===2});
+ repaint(0);
+});
+let last=0;
+function animate(time){
+ if(time-last>=65 && get('mode').selectedIndex!==2){repaint(time);last=time;}
+ requestAnimationFrame(animate);
+}
+treeAtlas.addEventListener('load',()=>repaint(0));
+treeAtlas.src='assets/bonsais.webp';
+repaint(0);
+if(!matchMedia('(prefers-reduced-motion: reduce)').matches)requestAnimationFrame(animate);
+setInterval(()=>{
+ if(get('mode').selectedIndex===2 || matchMedia('(prefers-reduced-motion: reduce)').matches) repaint(0);
+},1000);
+</script>
+</html>
